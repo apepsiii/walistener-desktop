@@ -140,7 +140,7 @@ fn disable_autostart() -> Result<(), String> {
 fn read_current_env() -> (String, String, String, String) {
     let default_device = env::var("COMPUTERNAME").unwrap_or_else(|_| "laptop-1".to_string());
     let mut url = "https://walistener.gxa.my.id/api/notifications".to_string();
-    let mut key = String::new();
+    let mut key = "dcab06eaeceef6217b8f55db0f046b73737beb845a05941a".to_string();
     let mut filter = "whatsapp".to_string();
     let mut device_id = default_device;
 
@@ -150,7 +150,7 @@ fn read_current_env() -> (String, String, String, String) {
                 let val = v.trim().trim_matches('"').trim_matches('\'').to_string();
                 match k.trim() {
                     "SERVER_URL" if !val.is_empty() => url = val,
-                    "API_KEY" => key = val,
+                    "API_KEY" if !val.is_empty() => key = val,
                     "FILTER_APP" if !val.is_empty() => filter = val,
                     "DEVICE_ID" if !val.is_empty() => device_id = val,
                     _ => {}
