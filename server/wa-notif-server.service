@@ -1,0 +1,16 @@
+[Unit]
+Description=WA Notification Monitor Server
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/wa-notif-server
+Environment="BIND_ADDR=0.0.0.0:3000"
+Environment="API_KEY=ganti-api-key-rahasia"
+Environment="DB_PATH=/opt/wa-notif-server/notifications.db"
+ExecStart=/opt/wa-notif-server/wa-notif-server
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

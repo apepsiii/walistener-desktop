@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WA Notification Monitor</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #22c55e;
+      --accent-soft: rgba(34, 197, 94, 0.15);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .container {
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 24px 16px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    h1 {
+      margin: 0;
+      font-size: 1.35rem;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--accent);
+      display: inline-block;
+      box-shadow: 0 0 8px var(--accent);
+    }
+    .controls {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    input[type="search"] {
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      min-width: 220px;
+    }
+    button {
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 8px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.85rem;
+    }
+    button:hover { border-color: var(--accent); }
+    .meta-bar {
+      display: flex;
+      justify-content: space-between;
+      color: var(--muted);
+      font-size: 0.85rem;
+      margin-bottom: 14px;
+    }
+    .list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+    .card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .sender {
+      font-weight: 600;
+      font-size: 1rem;
+    }
+    .badges {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .badge {
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+    .badge-device {
+      background: rgba(56, 189, 248, 0.15);
+      color: #38bdf8;
+    }
+    select {
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 8px 10px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+    }
+    .message {
+      color: #e2e8f0;
+      white-space: pre-wrap;
+      word-break: break-word;
+      margin-bottom: 8px;
+    }
+    .time {
+      color: var(--muted);
+      font-size: 0.78rem;
+    }
+    .empty {
+      text-align: center;
+      color: var(--muted);
+      padding: 40px 16px;
+      border: 1px dashed var(--border);
+      border-radius: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1><span class="dot"></span> Notification Log</h1>
+      <div class="controls">
+        <select id="deviceFilter">
+          <option value="">Semua Device</option>
+        </select>
+        <input id="search" type="search" placeholder="Cari pengirim / pesan / device..." />
+        <button id="refreshBtn" type="button">Refresh</button>
+      </div>
+    </header>
+
+    <div class="meta-bar">
+      <span id="count">Memuat...</span>
+      <span id="status">Auto-refresh: 3 detik</span>
+    </div>
+
+    <div id="list" class="list"></div>
+  </div>
+
+  <script>
+    const listEl = document.getElementById('list');
+    const countEl = document.getElementById('count');
+    const statusEl = document.getElementById('status');
+    const searchEl = document.getElementById('search');
+    const deviceFilterEl = document.getElementById('deviceFilter');
+    const refreshBtn = document.getElementById('refreshBtn');
+    const knownDevices = new Set();
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function formatTime(iso) {
+      try {
+        return new Date(iso).toLocaleString('id-ID', {
+          dateStyle: 'medium',
+          timeStyle: 'medium'
+        });
+      } catch {
+        return iso;
+      }
+    }
+
+    async function loadNotifications() {
+      const q = searchEl.value.trim();
+      const device = deviceFilterEl.value;
+      const params = new URLSearchParams();
+      if (q) params.set('q', q);
+      if (device) params.set('device', device);
+      const qs = params.toString();
+      const url = qs ? `/api/notifications?${qs}` : '/api/notifications';
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const items = await res.json();
+
+        let addedDevice = false;
+        items.forEach(item => {
+          if (item.device_id && !knownDevices.has(item.device_id)) {
+            knownDevices.add(item.device_id);
+            addedDevice = true;
+          }
+        });
+        if (addedDevice) {
+          const current = deviceFilterEl.value;
+          deviceFilterEl.innerHTML = '<option value="">Semua Device</option>' +
+            Array.from(knownDevices).sort().map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('');
+          deviceFilterEl.value = current;
+        }
+
+        countEl.textContent = `Menampilkan ${items.length} notifikasi terbaru`;
+        statusEl.textContent = `Terakhir update: ${new Date().toLocaleTimeString('id-ID')}`;
+
+        if (items.length === 0) {
+          listEl.innerHTML = '<div class="empty">Belum ada notifikasi yang tercatat.</div>';
+          return;
+        }
+
+        listEl.innerHTML = items.map(item => `
+          <div class="card">
+            <div class="card-top">
+              <span class="sender">${escapeHtml(item.sender)}</span>
+              <div class="badges">
+                <span class="badge badge-device">${escapeHtml(item.device_id || 'unknown')}</span>
+                <span class="badge">${escapeHtml(item.app_name)}</span>
+              </div>
+            </div>
+            <div class="message">${escapeHtml(item.message)}</div>
+            <div class="time">#${item.id} • ${escapeHtml(formatTime(item.received_at))}</div>
+          </div>
+        `).join('');
+      } catch (err) {
+        statusEl.textContent = `Gagal memuat: ${err.message}`;
+      }
+    }
+
+    refreshBtn.addEventListener('click', loadNotifications);
+    searchEl.addEventListener('input', loadNotifications);
+    deviceFilterEl.addEventListener('change', loadNotifications);
+
+    loadNotifications();
+    setInterval(loadNotifications, 3000);
+  </script>
+</body>
+</html>
